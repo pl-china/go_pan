@@ -1,5 +1,12 @@
-package repositories
+package model
 
+const (
+	FileTypeFolder   int32 = 1 // 文件夹。
+	FileTypeFile     int32 = 2 // 文件。
+	FileStatusNormal int16 = 1 // 正常状态。
+)
+
+// GoPanFile 是用户看到的逻辑文件或文件夹记录。
 type GoPanFile struct {
 	FID         string       `gorm:"column:fid;primaryKey" json:"fid"`                  // 文件记录的 ID。
 	OwnerID     string       `gorm:"column:owner_id" json:"-"`                          // 文件所属用户 ID。
@@ -18,14 +25,15 @@ type GoPanFile struct {
 	DeletedTime *int64       `gorm:"column:deleted_time" json:"deleted_time,omitempty"` // 移入回收站时间，NULL 表示未删除。
 	PurgedTime  *int64       `gorm:"column:purged_time" json:"purged_time,omitempty"`   // 彻底删除时间，NULL 表示未彻底删除。
 	ParentID    *string      `gorm:"column:parent_id" json:"parent_id,omitempty"`       // 父文件夹 FID，NULL 表示根目录。
-	FileContent *FileContent `gorm:"foreignKey:content_id;references:id" `              // 该逻辑文件引用的物理内容。
+	FileContent *FileContent `gorm:"foreignKey:content_id;references:id"`               // 该逻辑文件引用的物理内容。
 }
 
-// TableName returns the schema-qualified table name for File.
+// TableName 指定逻辑文件表的表名。
 func (GoPanFile) TableName() string {
 	return "file.file"
 }
 
+// FileContent 是物理文件内容记录，同一份内容可被多个逻辑文件引用。
 type FileContent struct {
 	ID          string  `gorm:"column:id;primaryKey" json:"-"`         // 物理内容记录的内部主键。
 	FileHash    string  `gorm:"column:file_hash;uniqueIndex" json:"-"` // 文件内容哈希，用于去重。
@@ -38,7 +46,7 @@ type FileContent struct {
 	CreatedTime int64   `gorm:"column:created_time" json:"-"`          // 记录创建时间，Unix 毫秒时间戳。
 }
 
-// TableName returns the schema-qualified table name for FileContent.
+// TableName 指定物理内容表的表名。
 func (FileContent) TableName() string {
 	return "file.file_content"
 }

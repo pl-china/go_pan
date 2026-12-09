@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,12 +24,12 @@ func CORS() gin.HandlerFunc {
 	}
 
 	return func(ctx *gin.Context) {
-		var header models.Header
+		var header dto.Header
 		if err := ctx.ShouldBindHeader(&header); err != nil {
 			slog.Error("CORS", "error", err)
-			ctx.AbortWithStatusJSON(http.StatusBadRequest, models.CommonResult{
-				Code: models.CodeInvalidParams,
-				Msg:  models.CodeInvalidParams.Message(),
+			ctx.AbortWithStatusJSON(http.StatusBadRequest, dto.CommonResult{
+				Code: dto.CodeInvalidParams,
+				Msg:  dto.CodeInvalidParams.Message(),
 			})
 			return
 		}
@@ -44,9 +44,9 @@ func CORS() gin.HandlerFunc {
 			slog.Info("CORS", "allowedDomains", allowedDomains)
 			if _, allowed := allowedDomains[domain]; !valid || !allowed {
 				slog.Error("CORS", "error", errors.New("origin is not allowed"))
-				ctx.AbortWithStatusJSON(http.StatusForbidden, models.CommonResult{
-					Code: models.CodeForbidden,
-					Msg:  models.CodeForbidden.Message(),
+				ctx.AbortWithStatusJSON(http.StatusForbidden, dto.CommonResult{
+					Code: dto.CodeForbidden,
+					Msg:  dto.CodeForbidden.Message(),
 				})
 				return
 			}

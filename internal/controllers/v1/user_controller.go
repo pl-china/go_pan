@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
 	"go_pan/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -20,9 +20,6 @@ const (
 
 type userController struct {
 	userService services.UserService
-}
-
-type RegInfo struct {
 }
 
 // NewUserController creates a user controller backed by the supplied service.
@@ -43,12 +40,12 @@ func NewUserController(userService services.UserService) *userController {
 // ct is the Gin request context containing the JSON request and response writer.
 // ct 是 Gin 请求上下文，包含 JSON 请求数据和响应写入器。
 func (u *userController) Reg(ct *gin.Context) {
-	var req models.RegisterUserParams
+	var req dto.RegisterUserParams
 	if err := ct.ShouldBindJSON(&req); err != nil {
 		slog.Error("userController.Reg", "error", err)
-		ct.AbortWithStatusJSON(200, models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+		ct.AbortWithStatusJSON(200, dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		})
 		return
 	}
@@ -67,18 +64,18 @@ func (u *userController) Reg(ct *gin.Context) {
 // ct is the Gin request context containing the JSON body and response writer.
 // ct 是 Gin 请求上下文，包含 JSON 请求体和响应写入器。
 func (u *userController) Login(ct *gin.Context) {
-	var req models.LoginUserParams
+	var req dto.LoginUserParams
 	if err := ct.ShouldBindJSON(&req); err != nil {
 		slog.Error("userController.Login", "error", err)
-		ct.AbortWithStatusJSON(http.StatusOK, models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+		ct.AbortWithStatusJSON(http.StatusOK, dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		})
 		return
 	}
 	result := u.userService.UserLogin(ct.Request.Context(), req)
-	if result.Code == models.CodeSuccess && req.ClientType == browserClientType {
-		loginData := result.Data.(models.LoginData)
+	if result.Code == dto.CodeSuccess && req.ClientType == browserClientType {
+		loginData := result.Data.(dto.LoginData)
 		setRefreshTokenCookie(ct, &loginData.Token)
 		result.Data = loginData
 	}
@@ -97,12 +94,12 @@ func (u *userController) Refresh(ct *gin.Context) {
 	refreshToken, cookieErr := ct.Cookie(refreshTokenCookieName)
 	browserRequest := cookieErr == nil && refreshToken != ""
 	if !browserRequest {
-		var req models.RefreshTokenParams
+		var req dto.RefreshTokenParams
 		if err := ct.ShouldBindJSON(&req); err != nil {
 			slog.Error("userController.Refresh", "error", err)
-			ct.AbortWithStatusJSON(http.StatusOK, models.CommonResult{
-				Code: models.CodeInvalidParams,
-				Msg:  models.CodeInvalidParams.Message(),
+			ct.AbortWithStatusJSON(http.StatusOK, dto.CommonResult{
+				Code: dto.CodeInvalidParams,
+				Msg:  dto.CodeInvalidParams.Message(),
 			})
 			return
 		}
@@ -111,18 +108,18 @@ func (u *userController) Refresh(ct *gin.Context) {
 
 	result := u.userService.Refresh(ct.Request.Context(), refreshToken)
 	if browserRequest {
-		if result.Code == models.CodeSuccess {
-			tokenPair := result.Data.(models.TokenPair)
+		if result.Code == dto.CodeSuccess {
+			tokenPair := result.Data.(dto.TokenPair)
 			setRefreshTokenCookie(ct, &tokenPair)
 			result.Data = tokenPair
-		} else if result.Code == models.CodeForbidden {
+		} else if result.Code == dto.CodeForbidden {
 			clearRefreshTokenCookie(ct)
 		}
 	}
 	ct.JSON(http.StatusOK, result)
 }
 
-func setRefreshTokenCookie(ct *gin.Context, tokenPair *models.TokenPair) {
+func setRefreshTokenCookie(ct *gin.Context, tokenPair *dto.TokenPair) {
 	http.SetCookie(ct.Writer, &http.Cookie{
 		Name:     refreshTokenCookieName,
 		Value:    tokenPair.RefreshToken,
@@ -150,7 +147,7 @@ func clearRefreshTokenCookie(ct *gin.Context) {
 func (u *userController) GetUserInfoById(ctx *gin.Context) {
 	uid := ctx.Param("uid")
 	if strings.TrimSpace(uid) == "" {
-		ctx.AbortWithStatusJSON(http.StatusOK, models.CommonResult{Code: models.CodeInvalidParams})
+		ctx.AbortWithStatusJSON(http.StatusOK, dto.CommonResult{Code: dto.CodeInvalidParams})
 	}
 	result := u.userService.GetUserWithId(ctx, uid)
 
@@ -162,7 +159,7 @@ func (u *userController) SignOut(ctx *gin.Context) {
 	uid := ctx.GetString("uid")
 	sid := ctx.GetString("sid")
 	if strings.TrimSpace(uid) == "" || strings.TrimSpace(sid) == "" {
-		ctx.AbortWithStatusJSON(http.StatusOK, models.CommonResult{Code: models.CodeInvalidParams})
+		ctx.AbortWithStatusJSON(http.StatusOK, dto.CommonResult{Code: dto.CodeInvalidParams})
 		return
 	}
 	result := u.userService.SignOut(ctx, uid, sid)

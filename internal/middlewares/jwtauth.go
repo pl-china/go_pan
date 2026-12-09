@@ -7,18 +7,19 @@ import (
 	"net/http"
 	"strings"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
+	"go_pan/internal/model"
 
 	"github.com/gin-gonic/gin"
 )
 
 type AccessTokenValidator interface {
-	ValidateAccessToken(ctx context.Context, token string) (models.AuthIdentity, models.ErrorCode, error)
+	ValidateAccessToken(ctx context.Context, token string) (model.AuthIdentity, dto.ErrorCode, error)
 }
 
 func JWTAuth(validator AccessTokenValidator) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		var header models.Header
+		var header dto.Header
 		if err := ctx.ShouldBindHeader(&header); err != nil {
 			slog.Error("JWTAuth", "error", err)
 			abortForbidden(ctx)
@@ -44,15 +45,15 @@ func JWTAuth(validator AccessTokenValidator) gin.HandlerFunc {
 }
 
 func abortForbidden(ctx *gin.Context) {
-	abortWithCode(ctx, models.CodeForbidden)
+	abortWithCode(ctx, dto.CodeForbidden)
 }
 
-func abortWithCode(ctx *gin.Context, code models.ErrorCode) {
+func abortWithCode(ctx *gin.Context, code dto.ErrorCode) {
 	statusCode := http.StatusOK
-	if code == models.CodeAccessTokenExpired {
+	if code == dto.CodeAccessTokenExpired {
 		statusCode = http.StatusUnauthorized
 	}
-	ctx.AbortWithStatusJSON(statusCode, models.CommonResult{
+	ctx.AbortWithStatusJSON(statusCode, dto.CommonResult{
 		Code: code,
 		Msg:  code.Message(),
 	})

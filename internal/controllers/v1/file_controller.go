@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
 	"go_pan/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -33,11 +33,11 @@ func NewFileController(file services.FileService, userService services.UserServi
 	return &fileController{fileService: file, userService: userService}
 }
 func (f *fileController) BeforeUploadFile(ctx *gin.Context) {
-	var req models.BeforeUploadFileRequest
+	var req dto.BeforeUploadFileRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message()})
+		ctx.JSON(http.StatusOK, dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message()})
 		return
 	}
 	ctx.JSON(http.StatusOK, f.fileService.BeforeUploadFile(ctx, ctx.GetString("uid"), req))
@@ -46,9 +46,9 @@ func (f *fileController) UploadFile(ctx *gin.Context) {
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, MAX_UPLOAD_SIZE)
 	reader, err := ctx.Request.MultipartReader()
 	if err != nil {
-		ctx.JSON(http.StatusOK, models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message()})
+		ctx.JSON(http.StatusOK, dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message()})
 		return
 	}
 	uid := ctx.GetString("uid")
@@ -64,9 +64,9 @@ func (f *fileController) GetMyFiles(ctx *gin.Context) {
 	if rawPage, exists := ctx.GetQuery("page"); exists {
 		parsedPage, err := strconv.Atoi(rawPage)
 		if err != nil {
-			ctx.JSON(http.StatusOK, models.CommonResult{
-				Code: models.CodeInvalidParams,
-				Msg:  models.CodeInvalidParams.Message(),
+			ctx.JSON(http.StatusOK, dto.CommonResult{
+				Code: dto.CodeInvalidParams,
+				Msg:  dto.CodeInvalidParams.Message(),
 			})
 			return
 		}
@@ -77,9 +77,9 @@ func (f *fileController) GetMyFiles(ctx *gin.Context) {
 	if rawLimit, exists := ctx.GetQuery("limit"); exists {
 		parsedLimit, err := strconv.Atoi(rawLimit)
 		if err != nil {
-			ctx.JSON(http.StatusOK, models.CommonResult{
-				Code: models.CodeInvalidParams,
-				Msg:  models.CodeInvalidParams.Message(),
+			ctx.JSON(http.StatusOK, dto.CommonResult{
+				Code: dto.CodeInvalidParams,
+				Msg:  dto.CodeInvalidParams.Message(),
 			})
 			return
 		}
@@ -100,18 +100,18 @@ func (fc *fileController) DownLoadMyFile(ctx *gin.Context) {
 	fileId := strings.TrimSpace(ctx.Param("fid"))
 	uid := ctx.GetString("uid")
 	result := fc.fileService.DownLoadMyFile(ctx, uid, fileId)
-	if result.Code != models.CodeSuccess {
+	if result.Code != dto.CodeSuccess {
 		ctx.AbortWithStatusJSON(http.StatusNotFound, result)
 		return
 	}
 
-	fileInfo, ok := result.Data.(models.FileInfo)
+	fileInfo, ok := result.Data.(dto.FileInfo)
 	if !ok || fileInfo.FileName == "" || fileInfo.FilePath == "" {
 		err := errors.New("download result data has an invalid type or missing fields")
 		slog.Error("fileController.DownLoadMyFile", "uid", uid, "fid", fileId, "error", err)
-		ctx.AbortWithStatusJSON(http.StatusNotFound, models.CommonResult{
-			Code: models.CodeFileDownloadFail,
-			Msg:  models.CodeFileDownloadFail.Message(),
+		ctx.AbortWithStatusJSON(http.StatusNotFound, dto.CommonResult{
+			Code: dto.CodeFileDownloadFail,
+			Msg:  dto.CodeFileDownloadFail.Message(),
 		})
 		return
 	}

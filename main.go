@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
-	"go_pan/config"
-	"go_pan/internal"
+	"go_pan/internal/app"
+	"go_pan/internal/config"
 	"go_pan/internal/middlewares"
+	"go_pan/internal/router"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,23 +23,23 @@ func main() {
 	db := config.InitDb()
 
 	//3. create factory
-	factory := internal.NewFactory(db)
+	factory := app.NewFactory(db)
 	//4. init repo and services
 	if err := factory.InitService(); err != nil {
 		slog.Error("initialize services failed", "err", err)
 		os.Exit(1)
 	}
 
-	router := gin.New()
-	router.MaxMultipartMemory = 15 << 20
-	router.Use(middlewares.RequestLog())
-	router.Use(middlewares.Recovery())
-	router.Use(middlewares.SecurityHeaders())
-	router.Use(middlewares.CORS())
-	router.Use(middlewares.ErrorHandler())
+	engine := gin.New()
+	engine.MaxMultipartMemory = 15 << 20
+	engine.Use(middlewares.RequestLog())
+	engine.Use(middlewares.Recovery())
+	engine.Use(middlewares.SecurityHeaders())
+	engine.Use(middlewares.CORS())
+	engine.Use(middlewares.ErrorHandler())
 
 	//5.regiest routes
-	factory.RegisterV1Routes(router)
+	router.RegisterV1(engine, factory.Services())
 
 	ip := os.Getenv("HOST_IP")
 	port := os.Getenv("HOST_PORT")
@@ -48,7 +49,7 @@ func main() {
 	}
 	conf := &http.Server{
 		Addr:    addr,
-		Handler: router.Handler(),
+		Handler: engine.Handler(),
 	}
 	//start server
 	go func() {

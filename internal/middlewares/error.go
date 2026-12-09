@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,9 +21,9 @@ func ErrorHandler() gin.HandlerFunc {
 		err := ctx.Errors.Last().Err
 		slog.Error("request error", "error", err)
 
-		errResult := models.CommonResult{
-			Code: models.CodeServerError,
-			Msg:  models.CodeServerError.Message(),
+		errResult := dto.CommonResult{
+			Code: dto.CodeServerError,
+			Msg:  dto.CodeServerError.Message(),
 		}
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, errResult)
 	}

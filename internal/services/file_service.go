@@ -16,17 +16,18 @@ import (
 	"strconv"
 	"strings"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
+	"go_pan/internal/model"
 	"go_pan/internal/repositories"
 
 	"github.com/rs/xid"
 )
 
 type FileService interface {
-	UploadFileChunk(ctx context.Context, reader *multipart.Reader, uid string) models.CommonResult
-	BeforeUploadFile(ctx context.Context, uid string, req models.BeforeUploadFileRequest) models.CommonResult
-	GetMyFiles(ctx context.Context, ownerID, parentID string, pageNumber, limit int) models.CommonResult
-	DownLoadMyFile(ctx context.Context, ownerID, fid string) models.CommonResult
+	UploadFileChunk(ctx context.Context, reader *multipart.Reader, uid string) dto.CommonResult
+	BeforeUploadFile(ctx context.Context, uid string, req dto.BeforeUploadFileRequest) dto.CommonResult
+	GetMyFiles(ctx context.Context, ownerID, parentID string, pageNumber, limit int) dto.CommonResult
+	DownLoadMyFile(ctx context.Context, ownerID, fid string) dto.CommonResult
 }
 type fileService struct {
 	fileRepo   repositories.FileRepository
@@ -49,49 +50,49 @@ func NewFileService(fileRepo repositories.FileRepository) (FileService, error) {
 	}, nil
 }
 
-func (f *fileService) GetMyFiles(ctx context.Context, ownerID, parentID string, pageNumber, limit int) models.CommonResult {
+func (f *fileService) GetMyFiles(ctx context.Context, ownerID, parentID string, pageNumber, limit int) dto.CommonResult {
 	if strings.TrimSpace(ownerID) == "" ||
 		limit < 1 ||
 		limit > repositories.MaxFileListLimit {
-		return models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		}
 	}
 
 	page, err := f.fileRepo.GetMyFiles(ctx, ownerID, parentID, pageNumber, limit)
 	if err != nil {
 		if errors.Is(err, repositories.ErrInvalidFileListPage) {
-			return models.CommonResult{
-				Code: models.CodeInvalidParams,
-				Msg:  models.CodeInvalidParams.Message(),
+			return dto.CommonResult{
+				Code: dto.CodeInvalidParams,
+				Msg:  dto.CodeInvalidParams.Message(),
 			}
 		}
 		slog.Error("fileService.GetMyFiles", "error", err)
-		return models.CommonResult{
-			Code: models.CodeServerError,
-			Msg:  models.CodeServerError.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeServerError,
+			Msg:  dto.CodeServerError.Message(),
 		}
 	}
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Msg:  models.CodeSuccess.Message(),
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Msg:  dto.CodeSuccess.Message(),
 		Data: page,
 	}
 }
 
 // UploadFileChunk stores a received chunk and merges the file after all chunks arrive.
-func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Reader, uid string) models.CommonResult {
-	invalidParams := func() models.CommonResult {
-		return models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Reader, uid string) dto.CommonResult {
+	invalidParams := func() dto.CommonResult {
+		return dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		}
 	}
-	uploadFailed := func() models.CommonResult {
-		return models.CommonResult{
-			Code: models.CodeFileUploadFail,
-			Msg:  models.CodeFileUploadFail.Message(),
+	uploadFailed := func() dto.CommonResult {
+		return dto.CommonResult{
+			Code: dto.CodeFileUploadFail,
+			Msg:  dto.CodeFileUploadFail.Message(),
 		}
 	}
 	if reader == nil {
@@ -163,7 +164,7 @@ func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Re
 				slog.Error("fileService.UploadFileChunk.ReadInfo", "upload_id", uploadId, "path", infoPath, "error", errors.Join(err, closeErr))
 				return uploadFailed()
 			}
-			var fi models.BeforeUploadFileRequest
+			var fi dto.BeforeUploadFileRequest
 			if err = json.Unmarshal(infoFile, &fi); err != nil {
 				closeErr := part.Close()
 				slog.Error("fileService.UploadFileChunk.UnmarshalInfo", "upload_id", uploadId, "path", infoPath, "error", errors.Join(err, closeErr))
@@ -235,7 +236,7 @@ func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Re
 		}
 		if !locked {
 			slog.Info("fileService.UploadFileChunk.MergeAlreadyRunning", "upload_id", uploadId)
-			return models.CommonResult{Code: models.CodeSuccess, Msg: models.CodeSuccess.Message()}
+			return dto.CommonResult{Code: dto.CodeSuccess, Msg: dto.CodeSuccess.Message()}
 		}
 		defer func() {
 			if err := releaseMergeLock(lockPath); err != nil {
@@ -249,7 +250,7 @@ func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Re
 			slog.Error("fileService.UploadFileChunk.ReadInfo", "upload_id", uploadId, "path", infoPath, "error", err)
 			return uploadFailed()
 		}
-		var fi models.BeforeUploadFileRequest
+		var fi dto.BeforeUploadFileRequest
 		if err := json.Unmarshal(file, &fi); err != nil {
 			slog.Error("fileService.UploadFileChunk.UnmarshalInfo", "upload_id", uploadId, "path", infoPath, "error", err)
 			return uploadFailed()
@@ -268,7 +269,7 @@ func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Re
 		}
 
 		addFile := newFileRecord(fi, uid, fileInfo.Size())
-		addFileContent := &repositories.FileContent{
+		addFileContent := &model.FileContent{
 			FileHash:    fi.FileHash,
 			SizeBytes:   fileInfo.Size(),
 			StorageType: "local",
@@ -281,7 +282,7 @@ func (fs *fileService) UploadFileChunk(ctx context.Context, reader *multipart.Re
 		}
 		slog.Info("File uploaded and verified successfully", "upload_id", uploadId, "file_id", addFile.FID, "file_key", addFile.FileKey, "hash", fi.FileHash, "size_bytes", fileInfo.Size())
 	}
-	return models.CommonResult{Code: models.CodeSuccess, Msg: models.CodeSuccess.Message()}
+	return dto.CommonResult{Code: dto.CodeSuccess, Msg: dto.CodeSuccess.Message()}
 }
 
 // tryMergeLock atomically creates a lock file and reports whether this call acquired it.
@@ -315,7 +316,7 @@ func checkNeedMergeAndVerify(tmpPath string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read upload info %q: %w", infoPath, err)
 	}
-	var fi models.BeforeUploadFileRequest
+	var fi dto.BeforeUploadFileRequest
 	if err := json.Unmarshal(file, &fi); err != nil {
 		return false, fmt.Errorf("unmarshal upload info %q: %w", infoPath, err)
 	}
@@ -406,7 +407,7 @@ func mergeAndVerify(uploadId string, fileName string, to string, fileHash string
 }
 
 // newFileRecord 按上传信息构建逻辑文件记录，秒传和真实上传共用。
-func newFileRecord(req models.BeforeUploadFileRequest, ownerID string, sizeBytes int64) *repositories.GoPanFile {
+func newFileRecord(req dto.BeforeUploadFileRequest, ownerID string, sizeBytes int64) *model.GoPanFile {
 	fileExt := strings.TrimPrefix(filepath.Ext(req.FileName), ".")
 	var ext *string
 	if fileExt != "" {
@@ -421,9 +422,9 @@ func newFileRecord(req models.BeforeUploadFileRequest, ownerID string, sizeBytes
 	if strings.TrimSpace(req.FolderId) != "" {
 		parentID = &req.FolderId
 	}
-	return &repositories.GoPanFile{
+	return &model.GoPanFile{
 		OwnerID:   ownerID,
-		FileType:  repositories.FileTypeFile,
+		FileType:  model.FileTypeFile,
 		Name:      req.FileName,
 		Ext:       ext,
 		MimeType:  mimeType,
@@ -433,7 +434,7 @@ func newFileRecord(req models.BeforeUploadFileRequest, ownerID string, sizeBytes
 }
 
 // createUploadSession 创建临时上传目录与信息文件，并按文件大小预分配临时文件。
-func createUploadSession(req models.BeforeUploadFileRequest) (string, error) {
+func createUploadSession(req dto.BeforeUploadFileRequest) (string, error) {
 	req.FileName = filepath.Base(req.FileName)
 	uploadId := xid.New().String()
 	tmpPath := filepath.Join(TMP_PATH, uploadId)
@@ -460,7 +461,7 @@ func createUploadSession(req models.BeforeUploadFileRequest) (string, error) {
 
 // BeforeUploadFile 预上传检查：内容表已有相同哈希时直接插入逻辑文件记录并让 ref_count 加 1，
 // 返回 CodeFileAlreadyUploaded 告知前端无需再调用分片上传接口；未命中时创建临时上传会话。
-func (fs *fileService) BeforeUploadFile(ctx context.Context, uid string, req models.BeforeUploadFileRequest) models.CommonResult {
+func (fs *fileService) BeforeUploadFile(ctx context.Context, uid string, req dto.BeforeUploadFileRequest) dto.CommonResult {
 	req.FileName = filepath.Base(req.FileName)
 	if strings.TrimSpace(uid) == "" ||
 		strings.TrimSpace(req.FileName) == "" ||
@@ -468,55 +469,55 @@ func (fs *fileService) BeforeUploadFile(ctx context.Context, uid string, req mod
 		req.FileName == ".." ||
 		strings.TrimSpace(req.FileHash) == "" ||
 		req.FileSize < 0 {
-		return models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		}
 	}
 
 	content, err := fs.fileRepo.GetContentByHash(ctx, req.FileHash)
 	if err != nil {
 		slog.Error("fileService.BeforeUploadFile.GetContentByHash", "hash", req.FileHash, "error", err)
-		return models.CommonResult{
-			Code: models.CodeServerError,
-			Msg:  models.CodeServerError.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeServerError,
+			Msg:  dto.CodeServerError.Message(),
 		}
 	}
 	if content != nil {
 		addFile := newFileRecord(req, uid, content.SizeBytes)
 		if err := fs.fileRepo.SaveFileWithExistingContent(ctx, addFile, content.ID); err != nil {
 			slog.Error("fileService.BeforeUploadFile.SaveFileWithExistingContent", "hash", req.FileHash, "content_id", content.ID, "error", err)
-			return models.CommonResult{
-				Code: models.CodeServerError,
-				Msg:  models.CodeServerError.Message(),
+			return dto.CommonResult{
+				Code: dto.CodeServerError,
+				Msg:  dto.CodeServerError.Message(),
 			}
 		}
 		slog.Info("fileService.BeforeUploadFile.Deduplicated", "hash", req.FileHash, "file_key", addFile.FileKey, "owner_id", uid)
-		return models.CommonResult{
-			Code: models.CodeFileAlreadyUploaded,
-			Msg:  models.CodeFileAlreadyUploaded.Message(),
-			Data: models.BeforeUploadResult{FileKey: addFile.FileKey},
+		return dto.CommonResult{
+			Code: dto.CodeFileAlreadyUploaded,
+			Msg:  dto.CodeFileAlreadyUploaded.Message(),
+			Data: dto.BeforeUploadResult{FileKey: addFile.FileKey},
 		}
 	}
 
 	if req.ChunkCount <= 0 || req.ChunkSize <= 0 {
-		return models.CommonResult{
-			Code: models.CodeInvalidParams,
-			Msg:  models.CodeInvalidParams.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeInvalidParams,
+			Msg:  dto.CodeInvalidParams.Message(),
 		}
 	}
 	uploadId, err := createUploadSession(req)
 	if err != nil {
 		slog.Error("fileService.BeforeUploadFile.CreateUploadSession", "file_name", req.FileName, "error", err)
-		return models.CommonResult{
-			Code: models.CodeServerError,
-			Msg:  models.CodeServerError.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeServerError,
+			Msg:  dto.CodeServerError.Message(),
 		}
 	}
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Msg:  models.CodeSuccess.Message(),
-		Data: models.BeforeUploadResult{UploadID: uploadId},
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Msg:  dto.CodeSuccess.Message(),
+		Data: dto.BeforeUploadResult{UploadID: uploadId},
 	}
 }
 func getTmpFileDst(uploadId, fileName string) string {
@@ -524,18 +525,18 @@ func getTmpFileDst(uploadId, fileName string) string {
 	dstFile := filepath.Join(tmpPath, fileName+".tmp")
 	return dstFile
 }
-func (fs *fileService) DownLoadMyFile(ctx context.Context, ownerID, fid string) models.CommonResult {
+func (fs *fileService) DownLoadMyFile(ctx context.Context, ownerID, fid string) dto.CommonResult {
 
 	myFile, err := fs.fileRepo.GetMyFileById(ctx, ownerID, fid)
 	if err != nil || myFile == nil {
 		slog.Error("fileService DownLoadMyFile", "error", err, "ownerID=", ownerID, " fid=", fid)
-		return models.CommonResult{
-			Code: models.CodeFileDownloadFail,
+		return dto.CommonResult{
+			Code: dto.CodeFileDownloadFail,
 		}
 	}
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Data: models.FileInfo{
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Data: dto.FileInfo{
 			FileName: myFile.Name,
 			FilePath: myFile.FileContent.ObjectKey,
 		},

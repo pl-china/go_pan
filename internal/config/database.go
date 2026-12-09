@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
+// InitDb 读取 DB_DSN 环境变量并建立 PostgreSQL 连接，同时配置连接池。
 func InitDb() *gorm.DB {
 	dsn, flag := os.LookupEnv("DB_DSN")
 	if !flag {

@@ -5,36 +5,20 @@ import (
 	"errors"
 	"time"
 
+	"go_pan/internal/model"
+
 	"gorm.io/gorm"
 )
 
 type SessionRepository interface {
-	Create(ctx context.Context, session *UserSession) error
+	Create(ctx context.Context, session *model.UserSession) error
 	Delete(ctx context.Context, sid, uid string) error
-	FindActive(ctx context.Context, sid, uid string, now int64) (*UserSession, error)
+	FindActive(ctx context.Context, sid, uid string, now int64) (*model.UserSession, error)
 	RotateRefreshToken(ctx context.Context, sid, uid, oldTokenID, newTokenID string, now int64) (bool, error)
 	TouchActiveSession(ctx context.Context, sid, uid string) (bool, error)
 }
 
 var ErrSessionNotFound = errors.New("active session not found")
-
-type UserSession struct {
-	SID        string `gorm:"column:sid;primaryKey"`
-	UID        string `gorm:"column:uid"`
-	ClientType string `gorm:"column:client_type"`
-	ClientInfo string `gorm:"column:client_info"`
-
-	RefreshTokenID string  `gorm:"column:refresh_token_id"`
-	CreatedAtMS    int64   `gorm:"column:created_at"`
-	LastUsedAtMS   int64   `gorm:"column:last_used_at"`
-	ExpiresAtMS    int64   `gorm:"column:expires_at"`
-	RevokedAtMS    *int64  `gorm:"column:revoked_at"`
-	RevokeReason   *string `gorm:"column:revoke_reason"`
-}
-
-func (UserSession) TableName() string {
-	return "user.user_sessions"
-}
 
 type sessionRepo struct {
 	db *gorm.DB
@@ -44,18 +28,18 @@ func NewSessionRepo(db *gorm.DB) SessionRepository {
 	return &sessionRepo{db: db}
 }
 
-func (r *sessionRepo) Create(ctx context.Context, session *UserSession) error {
+func (r *sessionRepo) Create(ctx context.Context, session *model.UserSession) error {
 	if ctx == nil {
 		return errors.New("context must not be nil")
 	}
-	return gorm.G[UserSession](r.db).Create(ctx, session)
+	return gorm.G[model.UserSession](r.db).Create(ctx, session)
 }
 
 func (r *sessionRepo) Delete(ctx context.Context, sid, uid string) error {
 	if ctx == nil {
 		return errors.New("context must not be nil")
 	}
-	_, err := gorm.G[UserSession](r.db).Where("sid = ? AND uid = ?", sid, uid).Delete(ctx)
+	_, err := gorm.G[model.UserSession](r.db).Where("sid = ? AND uid = ?", sid, uid).Delete(ctx)
 	if err != nil {
 		return err
 	}
@@ -63,11 +47,11 @@ func (r *sessionRepo) Delete(ctx context.Context, sid, uid string) error {
 	return nil
 }
 
-func (r *sessionRepo) FindActive(ctx context.Context, sid, uid string, now int64) (*UserSession, error) {
+func (r *sessionRepo) FindActive(ctx context.Context, sid, uid string, now int64) (*model.UserSession, error) {
 	if ctx == nil {
 		return nil, errors.New("context must not be nil")
 	}
-	session, err := gorm.G[UserSession](r.db).
+	session, err := gorm.G[model.UserSession](r.db).
 		Where("sid = ? AND uid = ? AND revoked_at IS NULL AND expires_at > ?", sid, uid, now).
 		First(ctx)
 	if err != nil {
@@ -83,9 +67,9 @@ func (r *sessionRepo) RotateRefreshToken(ctx context.Context, sid, uid, oldToken
 	if ctx == nil {
 		return false, errors.New("context must not be nil")
 	}
-	rowsAffected, err := gorm.G[UserSession](r.db).
+	rowsAffected, err := gorm.G[model.UserSession](r.db).
 		Where("sid = ? AND uid = ? AND refresh_token_id = ? AND revoked_at IS NULL AND expires_at > ?", sid, uid, oldTokenID, now).
-		Updates(ctx, UserSession{
+		Updates(ctx, model.UserSession{
 			RefreshTokenID: newTokenID,
 			LastUsedAtMS:   now,
 		})
@@ -100,7 +84,7 @@ func (r *sessionRepo) TouchActiveSession(ctx context.Context, sid, uid string) (
 		return false, errors.New("context must not be nil")
 	}
 	now := time.Now().UnixMilli()
-	rowsAffected, err := gorm.G[UserSession](r.db).
+	rowsAffected, err := gorm.G[model.UserSession](r.db).
 		Where("sid = ? AND uid = ? AND revoked_at IS NULL AND expires_at > ?", sid, uid, now).
 		Update(ctx, "last_used_at", now)
 	if err != nil {

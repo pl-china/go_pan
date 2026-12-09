@@ -8,6 +8,7 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
+// InitLog 按 LOG_LEVEL 初始化全局 JSON 日志，并写入滚动日志文件。
 func InitLog() {
 	level := slog.LevelInfo
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("LOG_LEVEL")), "debug") {
@@ -34,6 +35,8 @@ func InitLog() {
 
 	slog.SetDefault(slog.New(handler))
 }
+
+// replaceAttr 自定义日志属性的输出格式。
 func replaceAttr(groups []string, a slog.Attr) slog.Attr {
 	//TODO
 	if a.Key == slog.TimeKey {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,9 +19,9 @@ func Recovery() gin.HandlerFunc {
 			"stack", string(debug.Stack()),
 		)
 
-		errResult := models.CommonResult{
-			Code: models.CodeServerError,
-			Msg:  models.CodeServerError.Message(),
+		errResult := dto.CommonResult{
+			Code: dto.CodeServerError,
+			Msg:  dto.CodeServerError.Message(),
 		}
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, errResult)
 	})

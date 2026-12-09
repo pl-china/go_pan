@@ -9,7 +9,8 @@ import (
 	"os"
 	"time"
 
-	"go_pan/internal/models"
+	"go_pan/internal/dto"
+	"go_pan/internal/model"
 	"go_pan/internal/repositories"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -40,26 +41,26 @@ type UserService interface {
 	// UserReg 注册用户。
 	// ctx is the request context; regInfo contains the new user's account details.
 	// ctx 是请求上下文；regInfo 包含新用户的账户信息。
-	UserReg(ctx context.Context, regInfo models.RegisterUserParams) models.CommonResult
+	UserReg(ctx context.Context, regInfo dto.RegisterUserParams) dto.CommonResult
 	// UserLogin authenticates a user and creates a session.
 	// UserLogin 验证用户身份并创建会话。
 	// ctx is the request context; loginInfo contains the credentials and client type.
 	// ctx 是请求上下文；loginInfo 包含登录凭据和客户端类型。
-	UserLogin(ctx context.Context, loginInfo models.LoginUserParams) models.CommonResult
+	UserLogin(ctx context.Context, loginInfo dto.LoginUserParams) dto.CommonResult
 	// Refresh validates and rotates a refresh token.
 	// Refresh 验证并轮换刷新令牌。
 	// ctx is the request context; refreshToken is the refresh token supplied by the client.
 	// ctx 是请求上下文；refreshToken 是客户端提供的刷新令牌。
-	Refresh(ctx context.Context, refreshToken string) models.CommonResult
+	Refresh(ctx context.Context, refreshToken string) dto.CommonResult
 	// ValidateAccessToken validates an access token and returns its identity and status.
 	// ValidateAccessToken 验证访问令牌，并返回身份信息和验证状态。
 	// ctx is the request context; token is the access token to validate.
 	// ctx 是请求上下文；token 是待验证的访问令牌。
-	ValidateAccessToken(ctx context.Context, token string) (models.AuthIdentity, models.ErrorCode, error)
+	ValidateAccessToken(ctx context.Context, token string) (model.AuthIdentity, dto.ErrorCode, error)
 
-	GetUserWithId(ctx context.Context, uid string) models.CommonResult
+	GetUserWithId(ctx context.Context, uid string) dto.CommonResult
 
-	SignOut(ctx context.Context, uid, sid string) models.CommonResult
+	SignOut(ctx context.Context, uid, sid string) dto.CommonResult
 }
 
 type userService struct {
@@ -93,8 +94,8 @@ func NewUserService(
 // UserReg 创建用户账户。
 // ctx is the request context; regInfo contains the account, password, and display name.
 // ctx 是请求上下文；regInfo 包含账户名、密码和显示名称。
-func (us *userService) UserReg(ctx context.Context, regInfo models.RegisterUserParams) models.CommonResult {
-	params := &repositories.CreateUserParams{
+func (us *userService) UserReg(ctx context.Context, regInfo dto.RegisterUserParams) dto.CommonResult {
+	params := &model.CreateUserParams{
 		Name:    regInfo.Name,
 		Auth:    regInfo.Password,
 		Account: regInfo.Account,
@@ -102,14 +103,14 @@ func (us *userService) UserReg(ctx context.Context, regInfo models.RegisterUserP
 	userInfo, err := us.userRepo.UserAdd(ctx, params)
 	if err != nil {
 		slog.Error("UserReg.UserAdd", "error", err)
-		return models.CommonResult{
-			Code: models.CodeUserRegistrationFail,
-			Msg:  models.CodeUserRegistrationFail.Message(),
+		return dto.CommonResult{
+			Code: dto.CodeUserRegistrationFail,
+			Msg:  dto.CodeUserRegistrationFail.Message(),
 		}
 	}
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Msg:  models.CodeSuccess.Message(),
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Msg:  dto.CodeSuccess.Message(),
 		Data: userInfo,
 	}
 }
@@ -118,11 +119,11 @@ func (us *userService) UserReg(ctx context.Context, regInfo models.RegisterUserP
 // UserLogin 验证用户身份、创建会话，并返回访问令牌和刷新令牌。
 // ctx is the request context; loginInfo contains the account credentials and client type.
 // ctx 是请求上下文；loginInfo 包含账户凭据和客户端类型。
-func (us *userService) UserLogin(ctx context.Context, loginInfo models.LoginUserParams) models.CommonResult {
+func (us *userService) UserLogin(ctx context.Context, loginInfo dto.LoginUserParams) dto.CommonResult {
 	user, err := us.userRepo.Authenticate(ctx, loginInfo.Account, loginInfo.Password)
 	if err != nil {
 		slog.Error("userService.UserLogin.Authenticate", "error", err)
-		return models.CommonResult{Code: models.CodeUserLoginFail, Msg: models.CodeUserLoginFail.Message()}
+		return dto.CommonResult{Code: dto.CodeUserLoginFail, Msg: dto.CodeUserLoginFail.Message()}
 	}
 
 	nowMS := time.Now().UnixMilli()
@@ -134,10 +135,10 @@ func (us *userService) UserLogin(ctx context.Context, loginInfo models.LoginUser
 	tokenPair, err := us.issueTokenPair(user.Uid, sid, refreshTokenID, nowMS, expiresAtMS)
 	if err != nil {
 		slog.Error("userService.UserLogin,issueTokenPair", "error", err)
-		return models.CommonResult{Code: models.CodeServerError, Msg: models.CodeServerError.Message()}
+		return dto.CommonResult{Code: dto.CodeServerError, Msg: dto.CodeServerError.Message()}
 	}
 
-	session := &repositories.UserSession{
+	session := &model.UserSession{
 		SID:            sid,
 		UID:            user.Uid,
 		ClientType:     loginInfo.ClientType,
@@ -149,12 +150,12 @@ func (us *userService) UserLogin(ctx context.Context, loginInfo models.LoginUser
 	}
 	if err := us.sessionRepo.Create(ctx, session); err != nil {
 		slog.Error("userService.UserLogin.Create", "error", err)
-		return models.CommonResult{Code: models.CodeServerError, Msg: models.CodeServerError.Message()}
+		return dto.CommonResult{Code: dto.CodeServerError, Msg: dto.CodeServerError.Message()}
 	}
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Msg:  models.CodeSuccess.Message(),
-		Data: models.LoginData{
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Msg:  dto.CodeSuccess.Message(),
+		Data: dto.LoginData{
 			Token:    tokenPair,
 			UserInfo: user,
 		},
@@ -165,28 +166,28 @@ func (us *userService) UserLogin(ctx context.Context, loginInfo models.LoginUser
 // Refresh 验证刷新令牌，并在现有会话中轮换令牌 ID。
 // ctx is the request context; refreshToken is the refresh token supplied by the client.
 // ctx 是请求上下文；refreshToken 是客户端提供的刷新令牌。
-func (us *userService) Refresh(ctx context.Context, refreshToken string) models.CommonResult {
+func (us *userService) Refresh(ctx context.Context, refreshToken string) dto.CommonResult {
 	claims, err := us.parseToken(refreshToken, TokenTypeRefresh)
 	if err != nil {
 		slog.Error("userService.Refresh.parseToken", "error", err)
-		return models.CommonResult{Code: models.CodeForbidden, Msg: models.CodeForbidden.Message()}
+		return dto.CommonResult{Code: dto.CodeForbidden, Msg: dto.CodeForbidden.Message()}
 	}
 	nowMS := time.Now().UnixMilli()
 	session, err := us.sessionRepo.FindActive(ctx, claims.SessionID, claims.Subject, nowMS)
 	if err != nil {
 
 		slog.Error("userService.Refresh.FindActive", "error", err)
-		return models.CommonResult{Code: models.CodeForbidden, Msg: models.CodeForbidden.Message()}
+		return dto.CommonResult{Code: dto.CodeForbidden, Msg: dto.CodeForbidden.Message()}
 	}
 	if session.RefreshTokenID != claims.ID {
-		return models.CommonResult{Code: models.CodeForbidden, Msg: models.CodeForbidden.Message()}
+		return dto.CommonResult{Code: dto.CodeForbidden, Msg: dto.CodeForbidden.Message()}
 	}
 
 	newRefreshTokenID := xid.New().String()
 	tokenPair, err := us.issueTokenPair(claims.Subject, claims.SessionID, newRefreshTokenID, nowMS, session.ExpiresAtMS)
 	if err != nil {
 		slog.Error("userService.Refresh.issueTokenPair", "error", err)
-		return models.CommonResult{Code: models.CodeServerError, Msg: models.CodeServerError.Message()}
+		return dto.CommonResult{Code: dto.CodeServerError, Msg: dto.CodeServerError.Message()}
 	}
 
 	rotated, err := us.sessionRepo.RotateRefreshToken(
@@ -199,16 +200,16 @@ func (us *userService) Refresh(ctx context.Context, refreshToken string) models.
 	)
 	if err != nil {
 		slog.Error("userService.Refresh.RotateRefreshToken", "error", err)
-		return models.CommonResult{Code: models.CodeServerError, Msg: models.CodeServerError.Message()}
+		return dto.CommonResult{Code: dto.CodeServerError, Msg: dto.CodeServerError.Message()}
 	}
 	if !rotated {
 		slog.Error("userService.Refresh", "error", errors.New("refresh token was already rotated or the session expired"))
-		return models.CommonResult{Code: models.CodeForbidden, Msg: models.CodeForbidden.Message()}
+		return dto.CommonResult{Code: dto.CodeForbidden, Msg: dto.CodeForbidden.Message()}
 	}
 
-	return models.CommonResult{
-		Code: models.CodeSuccess,
-		Msg:  models.CodeSuccess.Message(),
+	return dto.CommonResult{
+		Code: dto.CodeSuccess,
+		Msg:  dto.CodeSuccess.Message(),
 		Data: tokenPair,
 	}
 }
@@ -217,38 +218,38 @@ func (us *userService) Refresh(ctx context.Context, refreshToken string) models.
 // ValidateAccessToken 验证访问令牌，并检查对应会话是否仍然有效。
 // ctx is the request context; token is the access token to validate.
 // ctx 是请求上下文；token 是待验证的访问令牌。
-func (us *userService) ValidateAccessToken(ctx context.Context, token string) (models.AuthIdentity, models.ErrorCode, error) {
+func (us *userService) ValidateAccessToken(ctx context.Context, token string) (model.AuthIdentity, dto.ErrorCode, error) {
 	claims, err := us.parseToken(token, TokenTypeAccess)
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
 			slog.Error("userService.ValidateAccessToken.parseToken", "error", err)
-			return models.AuthIdentity{}, models.CodeAccessTokenExpired, err
+			return model.AuthIdentity{}, dto.CodeAccessTokenExpired, err
 		}
 		slog.Error("userService.ValidateAccessToken", "error", err)
-		return models.AuthIdentity{}, models.CodeForbidden, err
+		return model.AuthIdentity{}, dto.CodeForbidden, err
 	}
 	active, err := us.sessionRepo.TouchActiveSession(ctx, claims.SessionID, claims.Subject)
 	if err != nil {
 		slog.Error("userService.ValidateAccessToken", "error", err)
-		return models.AuthIdentity{}, models.CodeServerError, err
+		return model.AuthIdentity{}, dto.CodeServerError, err
 	}
 	if !active {
 		err := errors.New("session is inactive")
 		slog.Error("userService.ValidateAccessToken", "error", err)
-		return models.AuthIdentity{}, models.CodeForbidden, err
+		return model.AuthIdentity{}, dto.CodeForbidden, err
 	}
-	return models.AuthIdentity{UID: claims.Subject, SID: claims.SessionID}, models.CodeSuccess, nil
+	return model.AuthIdentity{UID: claims.Subject, SID: claims.SessionID}, dto.CodeSuccess, nil
 }
 
-func (us *userService) SignOut(ctx context.Context, uid, sid string) models.CommonResult {
+func (us *userService) SignOut(ctx context.Context, uid, sid string) dto.CommonResult {
 	if uid == "" || sid == "" {
-		return models.CommonResult{Code: models.CodeInvalidParams, Msg: models.CodeInvalidParams.Message()}
+		return dto.CommonResult{Code: dto.CodeInvalidParams, Msg: dto.CodeInvalidParams.Message()}
 	}
 	if err := us.sessionRepo.Delete(ctx, sid, uid); err != nil {
 		slog.Error("userService.SignOut.Delete", "error", err)
-		return models.CommonResult{Code: models.CodeServerError, Msg: models.CodeServerError.Message()}
+		return dto.CommonResult{Code: dto.CodeServerError, Msg: dto.CodeServerError.Message()}
 	}
-	return models.CommonResult{Code: models.CodeSuccess, Msg: models.CodeSuccess.Message()}
+	return dto.CommonResult{Code: dto.CodeSuccess, Msg: dto.CodeSuccess.Message()}
 }
 
 // issueTokenPair signs an access token and a refresh token for a session.
@@ -257,7 +258,7 @@ func (us *userService) SignOut(ctx context.Context, uid, sid string) models.Comm
 // uid 和 sid 分别是用户 ID 和会话 ID；refreshTokenID 是刷新令牌的 ID。
 // nowMS and sessionExpiresAtMS are Unix timestamps in milliseconds.
 // nowMS 和 sessionExpiresAtMS 分别是当前时间和会话过期时间，单位为 Unix 毫秒。
-func (us *userService) issueTokenPair(uid, sid, refreshTokenID string, nowMS, sessionExpiresAtMS int64) (models.TokenPair, error) {
+func (us *userService) issueTokenPair(uid, sid, refreshTokenID string, nowMS, sessionExpiresAtMS int64) (dto.TokenPair, error) {
 	accessExpiresAtMS := nowMS + AccessTokenTTL.Milliseconds()
 	if sessionExpiresAtMS < accessExpiresAtMS {
 		accessExpiresAtMS = sessionExpiresAtMS
@@ -266,13 +267,13 @@ func (us *userService) issueTokenPair(uid, sid, refreshTokenID string, nowMS, se
 	accessTokenID := xid.New().String()
 	accessToken, err := us.signAccessToken(uid, sid, accessTokenID, nowMS, accessExpiresAtMS)
 	if err != nil {
-		return models.TokenPair{}, err
+		return dto.TokenPair{}, err
 	}
 	refreshToken, err := us.signRefreshToken(uid, sid, refreshTokenID, nowMS, sessionExpiresAtMS)
 	if err != nil {
-		return models.TokenPair{}, err
+		return dto.TokenPair{}, err
 	}
-	return models.TokenPair{
+	return dto.TokenPair{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		TokenType:    "Bearer",
@@ -402,11 +403,11 @@ func (us *userService) parseToken(rawToken, expectedType string) (*jwtClaims, er
 	}
 	return claims, nil
 }
-func (us *userService) GetUserWithId(ctx context.Context, uid string) models.CommonResult {
+func (us *userService) GetUserWithId(ctx context.Context, uid string) dto.CommonResult {
 	userInfo, err := us.userRepo.GetUserById(ctx, uid)
 	if err != nil {
 		slog.Error("userservice GetUserWithId ", "error", err)
-		return models.CommonResult{Code: models.CodeServerError}
+		return dto.CommonResult{Code: dto.CodeServerError}
 	}
-	return models.CommonResult{Code: models.CodeSuccess, Data: userInfo}
+	return dto.CommonResult{Code: dto.CodeSuccess, Data: userInfo}
 }

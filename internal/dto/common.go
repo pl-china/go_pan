@@ -1,4 +1,17 @@
-package models
+package dto
+
+// CommonResult 是所有 HTTP 接口统一返回的结果封装。
+type CommonResult struct {
+	Code ErrorCode `json:"code"`           // 业务错误码。
+	Msg  string    `json:"msg,omitempty"`  // 提示信息，成功时通常为 Success。
+	Data any       `json:"data,omitempty"` // 业务数据，可为空。
+}
+
+// Header 绑定请求头中的通用字段。
+type Header struct {
+	Auth   string `header:"Authorization"` // Bearer 访问令牌。
+	Origin string `header:"Origin"`        // 请求来源。
+}
 
 // ErrorCode identifies a stable application-level result code.
 type ErrorCode int32
